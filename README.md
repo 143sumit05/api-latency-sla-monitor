@@ -65,3 +65,18 @@ Nothing is printed when no rules fire. Validation or I/O errors are written to `
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## AI Assistance & Verification
+
+- **AI Tool**: Antigravity
+- **Prompts Used**:
+  1. Build the modular Python CLI with four monitoring rules (`sla_breach`, `pct_spike`, `error_budget_burn`, `p95_volatility`) and `unittest` coverage.
+  2. Audit the implementation against the original assessment specification.
+  3. Review edge cases and correct semantic issues.
+- **What AI Initially Got Wrong**:
+  - Supported only `{"rules": [...]}` instead of the assessment's top-level JSON array format.
+  - Treated an already-high first `error_budget_burn` window as a threshold crossing without a prior valid window at or below the threshold.
+- **Changes Made & Verification**:
+  - Updated rule config validation to accept the top-level JSON array format (while keeping `{"rules": [...]}` as a backward-compatible alternative) and updated `examples/rules.json`.
+  - Updated `error_budget_burn` to fire only when transitioning from a previous valid window `<= max_avg_error_rate` to a window `> max_avg_error_rate`.
+  - Added regression tests covering both fixes and verified the CLI and `unittest` suite locally.
