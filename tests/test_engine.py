@@ -173,7 +173,7 @@ class TestEngineAndCLI(unittest.TestCase):
         self.assertEqual(len(alerts), 1)
         self.assertEqual(
             format_alert(alerts[0]),
-            "2026-09-03       1   /v1/payments      sla_breach > 300ms (2d)",
+            "2026-09-03  1  /v1/payments  sla_breach > 300ms (2d)",
         )
 
     def test_cli_end_to_end_success_and_error(self) -> None:
@@ -202,7 +202,7 @@ class TestEngineAndCLI(unittest.TestCase):
             self.assertEqual(stderr.getvalue(), "")
             self.assertEqual(
                 stdout.getvalue().strip(),
-                "2026-09-03       1   /v1/payments      sla_breach > 300ms (2d)",
+                "2026-09-03  1  /v1/payments  sla_breach > 300ms (2d)",
             )
 
             # Empty telemetry produces no output and exits 0
@@ -249,8 +249,43 @@ class TestEngineAndCLI(unittest.TestCase):
             self.assertEqual(stderr.getvalue(), "")
             self.assertEqual(
                 stdout.getvalue().strip(),
-                "2026-09-03       1   /v1/payments      sla_breach > 300ms (2d)",
+                "2026-09-03  1  /v1/payments  sla_breach > 300ms (2d)",
             )
+
+    def test_rule_applies_only_to_its_endpoint(self) -> None:
+        rules = parse_rules_json(
+            '[{"id": "1", "endpoint": "/v1/payments", "type": "sla_breach", '
+            '"max_ms": 300, "consecutive_days": 1, "cooldown_days": 0}]'
+        )
+        obs = parse_telemetry_csv(
+            "date,endpoint,p95_ms,error_rate\n"
+            "2026-09-01,/v1/orders,400,0.01\n"
+            "2026-09-01,/v1/payments,100,0.01\n"
+        )
+        self.assertEqual(evaluate_alerts(obs, rules), [])
+
+    def test_numeric_string_ids_sort_numerically(self) -> None:
+        rule = '{{"id": "{}", "type": "sla_breach", "max_ms": 300, "consecutive_days": 1, "cooldown_days": 0}}'
+        rules = parse_rules_json(f"[{rule.format(10)}, {rule.format(2)}]")
+        obs = parse_telemetry_csv(
+            "date,endpoint,p95_ms,error_rate\n2026-09-01,/v1/a,400,0.01\n"
+        )
+        self.assertEqual([a.rule_id for a in evaluate_alerts(obs, rules)], ["2", "10"])
+
+    def test_brief_sample_output_is_reproduced_exactly(self) -> None:
+        examples = Path(__file__).resolve().parent.parent / "examples"
+        alerts = run_monitor(
+            examples / "brief_telemetry.csv", examples / "brief_rules.json"
+        )
+        self.assertEqual(
+            [format_alert(a) for a in alerts],
+            [
+                "2026-09-03  1  /v1/payments  sla_breach > 300ms (2d)",
+                "2026-09-06  2  /v1/orders    pct_spike >= 25% (5d)",
+                "2026-09-07  3  /v1/payments  error_budget_burn > 0.015 (7d)",
+                "2026-09-09  4  /v1/orders    p95_volatility > 120ms (4d)",
+            ],
+        )
 
     def test_run_monitor_on_examples(self) -> None:
         root = Path(__file__).resolve().parent.parent

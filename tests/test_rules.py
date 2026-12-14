@@ -280,26 +280,27 @@ class TestErrorBudgetBurnRule(unittest.TestCase):
             [date(2026, 9, 4), date(2026, 9, 9)],
         )
 
-    def test_already_high_first_window_does_not_fire_as_crossing(self) -> None:
+    def test_first_full_window_already_above_fires_once(self) -> None:
         rule = {
             "id": 3,
             "type": "error_budget_burn",
             "window_days": 2,
             "max_avg_error_rate": 0.05,
         }
-        # First valid window [Sep 1, Sep 2] is already above 0.05 -> no crossing.
         obs, dates = make_series([
             (0, 100, 0.10),
-            (1, 100, 0.10),  # first valid 2-day window (0.10 > 0.05), no prior valid window
-            (2, 100, 0.10),  # remains above -> no fire
-            (3, 100, 0.00),  # avg = 0.05 <= 0.05 -> recovers at/below threshold
-            (4, 100, 0.10),  # avg = 0.05 <= 0.05
-            (5, 100, 0.10),  # avg = 0.10 > 0.05 -> true crossing after recovery -> fires!
+            (1, 100, 0.10),  # first full window, 0.10 > 0.05 -> fires
+            (2, 100, 0.10),  # still above -> no refire
+            (3, 100, 0.00),  # avg = 0.05 -> back at threshold
+            (4, 100, 0.10),  # avg = 0.05
+            (5, 100, 0.10),  # avg = 0.10 -> crosses again, fires
         ])
         alerts = evaluate_error_budget_burn(rule, obs, dates)
-        self.assertEqual([a.date for a in alerts], [date(2026, 9, 6)])
+        self.assertEqual(
+            [a.date for a in alerts], [date(2026, 9, 2), date(2026, 9, 6)]
+        )
 
-    def test_missing_day_invalidates_window(self) -> None:
+    def test_missing_day_resets_window_and_crossing_state(self) -> None:
         rule = {
             "id": 3,
             "type": "error_budget_burn",
@@ -309,17 +310,16 @@ class TestErrorBudgetBurnRule(unittest.TestCase):
         obs, dates = make_series([
             (0, 100, 0.20),
             (1, 100, 0.20),
-            # Day 2 missing -> breaks continuity; next valid window [3,4,5] has no prior valid window
-            (3, 100, 0.20),
+            (2, 100, 0.20),  # first full window -> fires
+            # Day 3 missing: days 4 and 5 have no full window
             (4, 100, 0.20),
-            (5, 100, 0.20),  # first valid window after gap (0.20 > 0.05), no crossing
-            (6, 100, 0.00),  # avg = 0.1333 > 0.05
-            (7, 100, 0.00),  # avg = 0.0667 > 0.05
-            (8, 100, 0.00),  # avg = 0.00 <= 0.05 (valid window below threshold)
-            (9, 100, 0.20),  # avg = 0.0667 > 0.05 -> crosses above -> fires!
+            (5, 100, 0.20),
+            (6, 100, 0.20),  # first full window after the gap -> fires
         ])
         alerts = evaluate_error_budget_burn(rule, obs, dates)
-        self.assertEqual([a.date for a in alerts], [date(2026, 9, 10)])
+        self.assertEqual(
+            [a.date for a in alerts], [date(2026, 9, 3), date(2026, 9, 7)]
+        )
 
 
 class TestP95VolatilityRule(unittest.TestCase):

@@ -14,9 +14,10 @@ from .validator import Observation
 
 def _rule_id_sort_key(rule_id: int | str) -> tuple[int, int | str]:
     """Provide deterministic ordering for integer and string rule IDs."""
-    if isinstance(rule_id, int):
-        return (0, rule_id)
-    return (1, str(rule_id))
+    text = str(rule_id)
+    if text.isdecimal():
+        return (0, int(text))
+    return (1, text)
 
 
 def group_observations_by_endpoint(
@@ -44,6 +45,9 @@ def evaluate_alerts(
         obs_by_date = by_endpoint[endpoint]
         sorted_dates = sorted(obs_by_date.keys())
         for rule in rules:
+            # A rule without an "endpoint" field applies to every endpoint.
+            if rule.get("endpoint") not in (None, endpoint):
+                continue
             alerts.extend(evaluate_rule(rule, obs_by_date, sorted_dates))
 
     alerts.sort(

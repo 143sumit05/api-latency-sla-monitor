@@ -196,8 +196,15 @@ def validate_rule(rule: Any, index: int) -> dict[str, Any]:
 
     rule_ctx = f"Rule {rule_id} ({rule_type})"
 
+    endpoint = rule.get("endpoint")
+    if endpoint is not None:
+        if not isinstance(endpoint, str) or not endpoint.strip():
+            raise ValidationError(f"{rule_ctx}: Field 'endpoint' must be a non-empty string.")
+        endpoint = endpoint.strip()
+
     if rule_type == "sla_breach":
         return {
+            "endpoint": endpoint,
             "id": rule_id,
             "type": rule_type,
             "max_ms": _require_number(rule, "max_ms", rule_ctx, exclusive_min=0.0),
@@ -207,6 +214,7 @@ def validate_rule(rule: Any, index: int) -> dict[str, Any]:
 
     if rule_type == "pct_spike":
         return {
+            "endpoint": endpoint,
             "id": rule_id,
             "type": rule_type,
             "window_days": _require_int(rule, "window_days", 1, rule_ctx),
@@ -220,6 +228,7 @@ def validate_rule(rule: Any, index: int) -> dict[str, Any]:
 
     if rule_type == "error_budget_burn":
         return {
+            "endpoint": endpoint,
             "id": rule_id,
             "type": rule_type,
             "window_days": _require_int(rule, "window_days", 1, rule_ctx),
@@ -230,6 +239,7 @@ def validate_rule(rule: Any, index: int) -> dict[str, Any]:
 
     # p95_volatility
     return {
+        "endpoint": endpoint,
         "id": rule_id,
         "type": rule_type,
         "window_days": _require_int(rule, "window_days", 1, rule_ctx),

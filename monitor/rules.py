@@ -37,8 +37,8 @@ def format_alert(alert: Alert) -> str:
     """Format an alert into the required single-line CLI output string."""
     return (
         f"{alert.date.isoformat()}  "
-        f"{str(alert.rule_id):>6}   "
-        f"{alert.endpoint:<16}  "
+        f"{alert.rule_id}  "
+        f"{alert.endpoint:<12}  "
         f"{alert.message}"
     )
 
@@ -141,10 +141,7 @@ def evaluate_pct_spike(
                         rule_id=rule_id,
                         endpoint=obs.endpoint,
                         rule_type="pct_spike",
-                        message=(
-                            f"pct_spike >= {format_number(increase_pct)}% "
-                            f"(+{float(pct_change):.1f}% vs {window_days}d avg)"
-                        ),
+                        message=f"pct_spike >= {format_number(increase_pct)}% ({window_days}d)",
                     )
                 )
                 in_episode = True
@@ -166,20 +163,21 @@ def evaluate_error_budget_burn(
     rule_id = rule["id"]
 
     alerts: list[Alert] = []
-    # None means no consecutive prior valid window exists to establish a crossing.
-    prev_was_above: bool | None = None
+    # With no previous full window (start of data or after a gap), an
+    # above-threshold window counts as the first day above the limit.
+    prev_was_above = False
     prev_date: date | None = None
 
     for current_date in sorted_dates:
         if prev_date is not None and current_date != prev_date + timedelta(days=1):
-            prev_was_above = None
+            prev_was_above = False
         prev_date = current_date
 
         window_dates = [
             current_date - timedelta(days=offset) for offset in range(window_days)
         ]
         if not all(d in obs_by_date for d in window_dates):
-            prev_was_above = None
+            prev_was_above = False
             continue
 
         obs = obs_by_date[current_date]
@@ -188,17 +186,14 @@ def evaluate_error_budget_burn(
         )
 
         is_above = avg_error_rate > max_avg_exact
-        if is_above and prev_was_above is False:
+        if is_above and not prev_was_above:
             alerts.append(
                 Alert(
                     date=current_date,
                     rule_id=rule_id,
                     endpoint=obs.endpoint,
                     rule_type="error_budget_burn",
-                    message=(
-                        f"error_budget_burn > {format_number(max_avg_error_rate)} "
-                        f"({window_days}d avg {float(avg_error_rate):.4f})"
-                    ),
+                    message=f"error_budget_burn > {format_number(max_avg_error_rate)} ({window_days}d)",
                 )
             )
         prev_was_above = is_above
@@ -245,10 +240,7 @@ def evaluate_p95_volatility(
                         rule_id=rule_id,
                         endpoint=obs.endpoint,
                         rule_type="p95_volatility",
-                        message=(
-                            f"p95_volatility > {format_number(max_range_ms)}ms "
-                            f"({window_days}d range {format_number(round(float(val_range), 2))}ms)"
-                        ),
+                        message=f"p95_volatility > {format_number(max_range_ms)}ms ({window_days}d)",
                     )
                 )
                 in_episode = True
